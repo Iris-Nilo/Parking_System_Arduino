@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Parking Display</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a1128;
+      --card: #3d5270;
+      --teal: #5bbfbf;
+      --green: #009b52;
+      --red: #c0392b;
+      --line: #ffffff;
+      --muted: #d5dde8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.25rem;
+      min-height: 100vh;
+      margin: 0;
+      padding: 1.5rem 1rem;
+      text-align: center;
+    }
+
+    #connectBtn {
+      font-family: inherit;
+      background: var(--teal);
+      color: #fff;
+      border: none;
+      padding: 0.6rem 1.4rem;
+      border-radius: 12px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: filter 0.2s, transform 0.1s;
+    }
+    #connectBtn:hover { filter: brightness(1.08); }
+    #connectBtn:active { transform: scale(0.97); }
+
+    #connStatus {
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-height: 1.2em;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 1.25rem 1.5rem 1.5rem;
+      width: 100%;
+      max-width: 560px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 1.1rem;
+      border-radius: 10px;
+      font-weight: 400;
+      font-size: 1.25rem;
+      letter-spacing: 0.02em;
+      color: #fff;
+      transition: background 0.3s;
+    }
+    .badge.available { background: var(--green); }
+    .badge.full      { background: var(--red); }
+
+    .count {
+      font-size: 4.5rem;
+      font-weight: 800;
+      line-height: 1;
+      margin: 0.6rem 0 0.2rem;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 300;
+      margin-bottom: 1.25rem;
+    }
+
+    .lot {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      border-top: 2px solid var(--line);
+      border-right: 2px solid var(--line);
+      margin: 0 0.25rem;
+    }
+
+    .slot {
+      position: relative;
+      aspect-ratio: 3 / 4;
+      border-left: 2px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .slot img {
+      width: 100%;
+      height: auto;
+      display: block;
+      filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.35));
+      transition: opacity 0.4s ease, transform 0.4s ease;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .slot.empty img {
+      opacity: 0;
+      transform: translateY(14px) scale(0.95);
+    }
+  </style>
+</head>
+<body>
+  <button id="connectBtn">Connect Arduino</button>
+  <div id="connStatus">Disconnected</div>
+
+  <div class="card">
+    <div id="statusBadge" class="badge available">SLOTS AVAILABLE</div>
+    <div id="slotCount" class="count">7</div>
+    <div class="sub">Slots left out of 7</div>
+
+    <div class="lot" id="lot">
+      <div class="slot empty"><img src="assets/1.png" alt="Car 1" /></div>
+      <div class="slot empty"><img src="assets/2.png" alt="Car 2" /></div>
+      <div class="slot empty"><img src="assets/3.png" alt="Car 3" /></div>
+      <div class="slot empty"><img src="assets/4.png" alt="Car 4" /></div>
+      <div class="slot empty"><img src="assets/1.png" alt="Car 5" /></div>
+      <div class="slot empty"><img src="assets/2.png" alt="Car 6" /></div>
+      <div class="slot empty"><img src="assets/3.png" alt="Car 7" /></div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL_SLOTS = 7;
+
+    const connectBtn  = document.getElementById("connectBtn");
+    const connStatus  = document.getElementById("connStatus");
+    const slotCount   = document.getElementById("slotCount");
+    const statusBadge = document.getElementById("statusBadge");
+    const slotEls     = document.querySelectorAll("#lot .slot");
+
+    function updateUI(availableSlots) {
+      availableSlots = Math.max(0, Math.min(TOTAL_SLOTS, availableSlots));
+      const takenSlots = TOTAL_SLOTS - availableSlots;
+
+      slotCount.textContent = availableSlots;
+
+      slotEls.forEach((el, i) => {
+        el.classList.toggle("empty", i >= takenSlots);
+      });
+
+      if (availableSlots > 0) {
+        statusBadge.textContent = "AVAILABLE";
+        statusBadge.className = "badge available";
+      } else {
+        statusBadge.textContent = "FULL";
+        statusBadge.className = "badge full";
+      }
+    }
+
+    async function readSerialLoop(port) {
+      while (port.readable) {
+        const textDecoder = new TextDecoderStream();
+        const readableStreamClosed = port.readable.pipeTo(textDecoder.writable);
+        const reader = textDecoder.readable.getReader();
+
+        let buffer = "";
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) {
+              buffer += value;
+              const lines = buffer.split("\n");
+              buffer = lines.pop();
+              for (const line of lines) {
+                const clean = line.trim();
+                if (clean.startsWith("SLOTS:")) {
+                  const num = parseInt(clean.split(":")[1], 10);
+                  if (!isNaN(num)) {
+                    connStatus.textContent = `Connected — ${clean}`;
+                    updateUI(num);
+                  }
+                }
+              }
+            }
+          }
+        } catch (err) {
+          connStatus.textContent = "Read error: " + err.message;
+        } finally {
+          reader.releaseLock();
+          await readableStreamClosed.catch(() => {});
+        }
+      }
+      connStatus.textContent = "Disconnected";
+      connectBtn.style.display = "inline-block";
+    }
+
+    connectBtn.addEventListener("click", async () => {
+      if (!("serial" in navigator)) {
+        connStatus.textContent = "Web Serial not supported in this browser (use Chrome or Edge).";
+        return;
+      }
+
+      try {
+        connStatus.textContent = "Selecting port...";
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 9600 });
+
+        connectBtn.style.display = "none";
+        connStatus.textContent = "Connected at 9600 baud (waiting for SLOTS data...)";
+        readSerialLoop(port);
+      } catch (err) {
+        connStatus.textContent = "Connection failed: " + err.message;
+      }
+    });
+
+    updateUI(TOTAL_SLOTS);
+  </script>
+</body>
+</html>

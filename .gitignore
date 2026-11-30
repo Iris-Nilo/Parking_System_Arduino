@@ -1,0 +1,10 @@
+# Build artifacts and temporary files
+*.hex
+*.elf
+*.bin
+build/
+node_modules/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
